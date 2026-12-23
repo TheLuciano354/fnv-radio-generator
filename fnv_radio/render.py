@@ -34,7 +34,10 @@ def clean_text(text):
     m = SPEAKER_RE.match(text)
     if m:
         speaker, text = m.group(1) + ": ", text[m.end():]
-    return speaker + re.sub(r"\s+", " ", TAG_RE.sub(" ", text)).strip()
+    clean = re.sub(r"\s+", " ", TAG_RE.sub(" ", text)).strip()
+    if not clean and not speaker:  # only a direction: a sound effect worth showing
+        clean = "(" + text.strip(" {}<>") + ")"
+    return speaker + clean
 
 
 def song_title(text, path):
@@ -55,7 +58,8 @@ def build_timeline(station_data, library, library_dir, seed, minutes, wild_waste
     reaches the target (some stations, like Black Mountain, chain for half an hour).
     """
     perks = {"WildWasteland"} if wild_wasteland else set()
-    station = RadioStation(station_data, GameProfile(perks=perks), seed=seed, fix_bugs=fix_bugs,
+    profile = GameProfile(station_data.get("profile"), perks)
+    station = RadioStation(station_data, profile, seed=seed, fix_bugs=fix_bugs,
                            avoid_repeated_lines=avoid_repeated_lines)
     durations = library["durations"]
     topic_of = {l["formid"]: t for t, lines in station_data["topics"].items() for l in lines}
@@ -69,7 +73,9 @@ def build_timeline(station_data, library, library_dir, seed, minutes, wild_waste
             empty = False
             if "song" in line:
                 files = [station.song_file(line)]
-                kind, text = "song", song_title(line["text"], files[0])
+                kind, text = "song", line.get("title") or song_title(line["text"], files[0])
+            elif not line["text"].strip():
+                continue  # silent line that only links topics
             else:
                 files = line["voice"]
                 kind, text = "voice", clean_text(line["text"])

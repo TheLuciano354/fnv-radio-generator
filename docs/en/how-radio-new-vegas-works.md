@@ -2,7 +2,7 @@
 
 [Versión en español](../es/como-funciona-radio-new-vegas.md)
 
-This document explains, from the game's own data (`FalloutNV.esm`, `Fallout - Voices1.bsa`, `Fallout - Sound.bsa`), how Fallout: New Vegas builds its Radio New Vegas station, and how this program reproduces it. Everything taken from the ESM is exact; deductions are marked **[inference]**.
+This document explains, from the game's own data (`FalloutNV.esm`, `Fallout - Voices1.bsa`, `Fallout - Sound.bsa`), how Fallout: New Vegas builds its Radio New Vegas station, and how this program reproduces it. Everything described comes from the ESM.
 
 ---
 
@@ -67,7 +67,7 @@ Matching by FormID (`*_0014eb17_1.ogg`) is the most robust approach, and is what
 3. After each line the choices are evaluated; among the topics with at least one valid line one is picked and, inside it, a random line (`Random` topic) or the first valid one.
 4. When no choice has valid lines, **the conversation ends** and the station goes back to step 1.
 
-**[inference]** When two choices are valid at the same time (e.g. `RNVMusicIntroGeneric` and `RNVMusicIntroSpecific`) one is picked at random: if the first one always won, specific song intros would never play, and they do play in the game.
+When two choices are valid at the same time (e.g. `RNVMusicIntroGeneric` and `RNVMusicIntroSpecific`) one is picked at random. New Vegas' ESM doesn't say so, but the developer comments in the scripts of [Fallout 3](fallout-3.md), which uses the same system, describe it that way.
 
 ### Control variables (`RadioNewVegasSCRIPT`)
 

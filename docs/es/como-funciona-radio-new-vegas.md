@@ -2,7 +2,7 @@
 
 [English version](../en/how-radio-new-vegas-works.md)
 
-Este documento explica, a partir de los datos del propio juego (`FalloutNV.esm`, `Fallout - Voices1.bsa`, `Fallout - Sound.bsa`), cómo genera Fallout: New Vegas su emisora Radio New Vegas, y cómo lo reproduce este programa. Todo lo que viene del ESM es exacto; lo que es deducción está marcado como **[inferencia]**.
+Este documento explica, a partir de los datos del propio juego (`FalloutNV.esm`, `Fallout - Voices1.bsa`, `Fallout - Sound.bsa`), cómo genera Fallout: New Vegas su emisora Radio New Vegas, y cómo lo reproduce este programa. Todo lo que se describe viene del ESM.
 
 ---
 
@@ -67,7 +67,7 @@ Lo más robusto es buscar por FormID (`*_0014eb17_1.ogg`), que es lo que hace el
 3. Tras cada línea se evalúan las choices; entre los topics con al menos una línea válida se elige uno y, dentro de él, una línea al azar (topic `Random`) o la primera válida.
 4. Si ninguna choice tiene líneas válidas, **la conversación termina** y se vuelve al punto 1.
 
-**[inferencia]** Cuando hay dos choices válidas a la vez (p. ej. `RNVMusicIntroGeneric` y `RNVMusicIntroSpecific`) se elige entre ellas al azar: si se cogiera siempre la primera, las presentaciones específicas no sonarían nunca, y sí suenan en el juego.
+Cuando hay dos choices válidas a la vez (p. ej. `RNVMusicIntroGeneric` y `RNVMusicIntroSpecific`) se elige entre ellas al azar. El ESM de New Vegas no lo dice, pero los comentarios de los desarrolladores en los scripts de [Fallout 3](fallout-3.md), que usa el mismo sistema, lo describen así.
 
 ### Variables de control (`RadioNewVegasSCRIPT`)
 

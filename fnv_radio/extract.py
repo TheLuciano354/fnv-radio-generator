@@ -18,15 +18,16 @@ import time
 
 from .bsa import BSA
 from .esm import iter_records, read_masters
-from .stations import STATIONS
+from .stations import GAMES, STATIONS
 
 RECORD_TYPES = {"QUST", "DIAL", "INFO", "SOUN", "SCPT", "GLOB", "PERK"}
 OPS = ["==", "!=", ">", ">=", "<", "<="]
 FUNCS = {
     46: "GetDead", 56: "GetQuestRunning", 58: "GetStage", 59: "GetStageDone", 72: "GetIsID",
-    74: "GetGlobalValue", 79: "GetQuestVariable", 420: "GetObjectiveCompleted", 449: "HasPerk",
-    546: "GetQuestCompleted",
+    74: "GetGlobalValue", 79: "GetQuestVariable", 131: "GetPCIsSex", 420: "GetObjectiveCompleted",
+    449: "HasPerk", 546: "GetQuestCompleted",
 }
+DELETED = 0x20
 INFO_FLAGS = {0x01: "Goodbye", 0x02: "Random", 0x04: "SayOnce", 0x08: "RunImmediately",
               0x20: "RandomEnd"}
 VOICE_RE = re.compile(r"_([0-9a-f]{8})_(\d+)\.ogg$")
@@ -65,13 +66,17 @@ class GameFiles:
 
 
 class LoadOrder:
-    """Records of a plugin and its masters, addressed as (owner plugin, local FormID)."""
+    """Records of some plugins and their masters, addressed as (owner plugin, local FormID).
 
-    def __init__(self, data_dir, plugin):
+    Later plugins override the records of earlier ones, like in the game.
+    """
+
+    def __init__(self, data_dir, *plugins):
         self.data_dir = data_dir
         self.masters = {}
         self.records = {}
-        for name in self._masters(plugin) + [plugin]:
+        order = [name for plugin in plugins for name in self._masters(plugin) + [plugin]]
+        for name in dict.fromkeys(order):
             for r in iter_records(os.path.join(data_dir, name), RECORD_TYPES):
                 key = self.key(name, r.formid)
                 r.parent_dial = self.key(name, r.parent_dial) if r.parent_dial else None
@@ -98,8 +103,8 @@ class LoadOrder:
 def export_station(station, load, voices):
     """Turn the station's quest into a JSON-friendly dialogue graph."""
     plugin = station.plugin
-    quest_key, quest = next((k, r) for k, (src, r) in load.records.items()
-                            if r.type == "QUST" and r.edid == station.quest and src == plugin)
+    quest_key, quest = next((k, r) for k, (_, r) in load.records.items()
+                            if r.type == "QUST" and r.edid == station.quest)
 
     qvars = {}
     script = load.get(plugin, u32(quest.get("SCRI"))) if quest.get("SCRI") else None
@@ -109,50 +114,58 @@ def export_station(station, load, voices):
         elif k == "SCVR":
             qvars[idx] = v.split(b"\0")[0].decode("cp1252")
 
-    def cond(v):
+    def cond(src, v):
         t = v[0]
         fn = struct.unpack_from("<H", v, 8)[0]
         p1, p2 = u32(v, 12), u32(v, 16)
         fname = FUNCS.get(fn, f"Function{fn}")
         if fn == 79:
-            own = load.key(plugin, p1) == quest_key
-            arg = f"{load.name(plugin, p1)}.{qvars.get(p2, p2) if own else p2}"
+            own = load.key(src, p1) == quest_key
+            arg = f"{load.name(src, p1)}.{qvars.get(p2, p2) if own else p2}"
         elif fn == 420:
-            arg = f"{load.name(plugin, p1)}, {p2}"
+            arg = f"{load.name(src, p1)}, {p2}"
+        elif fn == 131:
+            arg = str(p1)
         elif fn == 46 and p1 == 0:
             arg = "<ref>"
         else:
-            arg = load.name(plugin, p1)
-        value = load.name(plugin, u32(v, 4)) if t & 0x04 else round(struct.unpack_from("<f", v, 4)[0], 3)
+            arg = load.name(src, p1)
+        value = load.name(src, u32(v, 4)) if t & 0x04 else round(struct.unpack_from("<f", v, 4)[0], 3)
         return {"function": fname, "args": arg, "op": OPS[t >> 5], "value": value, "or": bool(t & 1)}
 
     topics = collections.defaultdict(list)
     for key, (src, r) in load.records.items():
-        if r.type != "INFO" or not r.get("QSTI") or load.key(src, u32(r.get("QSTI"))) != quest_key:
+        if r.type != "INFO" or r.flags & DELETED or not r.get("QSTI") or load.key(src, u32(r.get("QSTI"))) != quest_key:
             continue
         dial = load.records.get(r.parent_dial, (None, None))[1]
         texts = [v.split(b"\0")[0].decode("cp1252", "replace") for k, v in r.subs if k == "NAM1"]
         sounds = [u32(v, 16) for k, v in r.subs if k == "TRDT" and u32(v, 16)]
-        sctx = r.get("SCTX")
+        # a line may run one script when it starts and another when it ends
+        scripts = [v.decode("cp1252", "replace").replace("\r\n", "\n").strip() for v in r.all("SCTX")]
         fid = f"{r.formid:08X}"
         line = {
             "formid": fid,
             "text": " ".join(texts),
             "flags": [n for b, n in INFO_FLAGS.items() if r.get("DATA")[2] & b],
-            "conditions": [cond(v) for v in r.all("CTDA")],
+            "conditions": [cond(src, v) for v in r.all("CTDA")],
             "choices": [load.name(src, u32(v)) for v in r.all("TCLT")],
-            "script": sctx.decode("cp1252", "replace").replace("\r\n", "\n").strip() if sctx else "",
+            "script": "\n".join(s for s in scripts if s),
         }
-        if sounds:
-            snd = load.get(src, sounds[0])
-            line["song"] = "sound\\" + snd.zstr("FNAM").lower()
+        sound = "sound\\" + load.get(src, sounds[0]).zstr("FNAM").lower() if sounds else ""
+        if sound.startswith("sound\\songs\\"):
+            line["song"] = sound
+            title = station.titles.get(os.path.splitext(line["song"].rsplit("\\", 1)[1])[0])
+            if title:
+                line["title"] = title
             if fid in station.sound_fixes:
                 line["song_fixed"] = station.sound_fixes[fid]
         else:
-            line["voice"] = [path for _, path in sorted(voices.get(key, {}).items())]
+            found = voices.get(key) or voices.get((src.lower(), key[1])) or {}
+            line["voice"] = [path for _, path in sorted(found.items())]
         topics[dial.edid].append(line)
 
-    return {"id": station.id, "name": station.name, "quest": station.quest,
+    return {"id": station.id, "name": station.name, "game": station.game, "quest": station.quest,
+            "profile": station.profile,
             "quest_variables": {str(k): v for k, v in sorted(qvars.items())},
             "topics": dict(topics)}
 
@@ -164,17 +177,24 @@ def probe_duration(path):
     return float(out.stdout.strip() or 0)
 
 
-def build_library(game_dir, library_dir, progress=lambda msg, frac: None):
-    """Extract every song plus the voices of the supported stations. Returns a summary."""
+def is_game_dir(game_id, path):
+    return bool(path) and os.path.isfile(os.path.join(path, "Data", GAMES[game_id].esm))
+
+
+def build_library(game_dir, library_dir, progress=lambda msg, frac: None, game_id="fnv"):
+    """Extract every song of a game plus the voices of its stations, next to the other games'.
+
+    Returns the summary of the whole library.
+    """
     data_dir = os.path.join(game_dir, "Data")
-    if not os.path.isfile(os.path.join(data_dir, "FalloutNV.esm")):
-        raise FileNotFoundError(f"No se encuentra FalloutNV.esm en {data_dir}")
+    if not is_game_dir(game_id, game_dir):
+        raise FileNotFoundError(f"No se encuentra {GAMES[game_id].esm} en {data_dir}")
 
     progress("Leyendo archivos BSA…", 0.02)
     game = GameFiles(data_dir)
     all_names = game.names()
     voices = collections.defaultdict(dict)  # (plugin, local formid) -> {response: game path}
-    for name in all_names:
+    for name in sorted(all_names):
         parts = name.split("\\")
         m = VOICE_RE.search(name)
         if m and len(parts) == 5 and parts[1] == "voice":
@@ -183,9 +203,14 @@ def build_library(game_dir, library_dir, progress=lambda msg, frac: None):
     os.makedirs(os.path.join(library_dir, "stations"), exist_ok=True)
     wanted = {n for n in all_names if n.startswith("sound\\songs\\") and n.endswith(".mp3")}
     exported = []
-    for i, station in enumerate(STATIONS.values()):
-        progress(f"Leyendo {station.plugin} ({station.name})…", 0.05 + 0.25 * i / len(STATIONS))
-        data = export_station(station, LoadOrder(data_dir, station.plugin), voices)
+    stations = [s for s in STATIONS.values() if s.game == game_id]
+    loads = {}  # stations of the same plugins share the parsed records
+    for i, station in enumerate(stations):
+        progress(f"Leyendo {station.plugin} ({station.name})…", 0.05 + 0.25 * i / len(stations))
+        plugins = (station.plugin,) + tuple(a for a in station.addons if os.path.isfile(os.path.join(data_dir, a)))
+        if plugins not in loads:
+            loads[plugins] = LoadOrder(data_dir, *plugins)
+        data = export_station(station, loads[plugins], voices)
         for lines in data["topics"].values():
             for line in lines:
                 wanted.update(line.get("voice", []))
@@ -207,13 +232,21 @@ def build_library(game_dir, library_dir, progress=lambda msg, frac: None):
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         durations = dict(zip(wanted, pool.map(lambda n: probe_duration(os.path.join(library_dir, n)), wanted)))
 
-    summary = {
+    old = load_library(library_dir) or {"games": {}}
+    games = dict(old["games"])
+    games[game_id] = {
         "game_dir": game_dir,
         "created": time.strftime("%Y-%m-%d %H:%M"),
         "stations": exported,
         "songs": sum(1 for n in wanted if n.startswith("sound\\songs\\")),
         "voices": sum(1 for n in wanted if n.startswith("sound\\voice\\")),
-        "durations": durations,
+        "files": wanted,
+    }
+    kept = {n for g, info in games.items() if g != game_id for n in info["files"]}
+    summary = {
+        "games": games,
+        "stations": [s for s in STATIONS if any(s in g["stations"] for g in games.values())],
+        "durations": {**{n: d for n, d in old.get("durations", {}).items() if n in kept}, **durations},
     }
     with open(os.path.join(library_dir, "library.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
@@ -226,7 +259,11 @@ def load_library(library_dir):
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        lib = json.load(f)
+    if "games" not in lib:  # libraries from v1.0 only had New Vegas
+        info = {k: lib[k] for k in ("game_dir", "created", "stations", "songs", "voices")}
+        lib["games"] = {"fnv": {**info, "files": sorted(lib["durations"])}}
+    return lib
 
 
 def load_station(library_dir, station_id):

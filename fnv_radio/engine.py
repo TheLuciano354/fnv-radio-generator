@@ -48,7 +48,9 @@ class RadioStation:
         return self.profile.get(cond["function"], args)
 
     def _check(self, cond):
-        value = cond["value"] if isinstance(cond["value"], (int, float)) else 0.0
+        value = cond["value"]
+        if isinstance(value, str):  # compared with a global variable
+            value = self.profile.get("GetGlobalValue", value)
         return OPS[cond["op"]](self._value(cond), value)
 
     def valid(self, line):

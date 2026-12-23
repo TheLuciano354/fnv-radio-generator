@@ -9,9 +9,9 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from .extract import build_library, load_library, load_station
+from .extract import build_library, is_game_dir, load_library, load_station
 from .render import FORMATS, build_timeline, ffmpeg_available, render, stamp, tracklist_text
-from .stations import STATIONS
+from .stations import GAMES, STATIONS
 
 # Packaged as an .exe the data lives next to the executable, not in the temporary bundle folder.
 if getattr(sys, "frozen", False):
@@ -20,16 +20,19 @@ else:
     APP_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LIBRARY = os.path.join(APP_DIR, "library")
 SETTINGS = os.path.join(APP_DIR, "settings.json")
-STEAM_SUFFIX = os.path.join("steamapps", "common", "Fallout New Vegas")
 GAP = 0.35
 
 
-def guess_game_dir():
-    candidates = [os.path.join(r"C:\Program Files (x86)\Steam", STEAM_SUFFIX)]
+def guess_game_dir(game_id):
+    roots = [r"C:\Program Files (x86)\Steam"]
     for drive in string.ascii_uppercase:
-        candidates += [os.path.join(f"{drive}:\\SteamLibrary", STEAM_SUFFIX),
-                       os.path.join(f"{drive}:\\Steam", STEAM_SUFFIX)]
-    return next((c for c in candidates if os.path.isfile(os.path.join(c, "Data", "FalloutNV.esm"))), "")
+        roots += [f"{drive}:\\SteamLibrary", f"{drive}:\\Steam"]
+    candidates = (os.path.join(r, "steamapps", "common", f) for r in roots for f in GAMES[game_id].folders)
+    return next((c for c in candidates if is_game_dir(game_id, c)), "")
+
+
+def station_label(station):
+    return f"{GAMES[station.game].name} · {station.name}"
 
 
 def load_settings():
@@ -50,7 +53,8 @@ class App(ttk.Frame):
         self.library = load_library(LIBRARY)
 
         s = load_settings()
-        self.game_dir = tk.StringVar(value=s.get("game_dir") or guess_game_dir())
+        dirs = s.get("game_dirs") or {"fnv": s.get("game_dir")}  # v1.0 only had New Vegas
+        self.game_dirs = {g: tk.StringVar(value=dirs.get(g) or guess_game_dir(g)) for g in GAMES}
         self.out_dir = tk.StringVar(value=s.get("out_dir") or os.path.join(APP_DIR, "output"))
         self.station = tk.StringVar()
         self.seed = tk.StringVar(value=str(s.get("seed", secrets.randbelow(2 ** 32))))
@@ -74,23 +78,26 @@ class App(ttk.Frame):
     def _build(self):
         self.columnconfigure(0, weight=1)
 
-        game = ttk.LabelFrame(self, text="1. Juego", padding=8)
+        game = ttk.LabelFrame(self, text="1. Juegos (basta con uno)", padding=8)
         game.grid(row=0, column=0, sticky="ew")
         game.columnconfigure(1, weight=1)
-        ttk.Label(game, text="Carpeta de Fallout: New Vegas").grid(row=0, column=0, sticky="w")
-        ttk.Entry(game, textvariable=self.game_dir).grid(row=0, column=1, sticky="ew", padx=6)
-        ttk.Button(game, text="Examinar…", command=self._pick_game).grid(row=0, column=2)
-        self.extract_btn = ttk.Button(game, text="Extraer archivos del juego", command=self._extract)
-        self.extract_btn.grid(row=1, column=0, sticky="w", pady=(8, 0))
-        self.lib_label = ttk.Label(game, foreground="#555")
-        self.lib_label.grid(row=1, column=1, columnspan=2, sticky="w", padx=6, pady=(8, 0))
+        self.extract_btns, self.lib_labels = {}, {}
+        for i, (g, info) in enumerate(GAMES.items()):
+            ttk.Label(game, text=f"Carpeta de {info.name}").grid(row=2 * i, column=0, sticky="w")
+            ttk.Entry(game, textvariable=self.game_dirs[g]).grid(row=2 * i, column=1, sticky="ew", padx=6)
+            ttk.Button(game, text="Examinar…", command=lambda g=g: self._pick_game(g)).grid(row=2 * i, column=2)
+            btn = ttk.Button(game, text="Extraer archivos", command=lambda g=g: self._extract(g))
+            btn.grid(row=2 * i, column=3, padx=(6, 0))
+            label = ttk.Label(game, foreground="#555")
+            label.grid(row=2 * i + 1, column=1, columnspan=3, sticky="w", padx=6, pady=(0, 6))
+            self.extract_btns[g], self.lib_labels[g] = btn, label
 
         radio = ttk.LabelFrame(self, text="2. Emisión", padding=8)
         radio.grid(row=1, column=0, sticky="ew", pady=10)
         radio.columnconfigure(1, weight=1)
 
         ttk.Label(radio, text="Emisora").grid(row=0, column=0, sticky="w")
-        self.station_box = ttk.Combobox(radio, textvariable=self.station, state="readonly", width=30)
+        self.station_box = ttk.Combobox(radio, textvariable=self.station, state="readonly", width=42)
         self.station_box.grid(row=0, column=1, sticky="w", padx=6)
 
         ttk.Label(radio, text="Semilla").grid(row=1, column=0, sticky="w", pady=4)
@@ -113,7 +120,7 @@ class App(ttk.Frame):
         ttk.Label(radio, text="Volumen").grid(row=4, column=0, sticky="w")
         vol = ttk.Frame(radio)
         vol.grid(row=4, column=1, sticky="w", padx=6)
-        ttk.Radiobutton(vol, text="Original del juego (canciones bajas)", value="original",
+        ttk.Radiobutton(vol, text="Original del juego", value="original",
                         variable=self.loudness).pack(side="left")
         ttk.Radiobutton(vol, text="Normalizado (-16 LUFS)", value="normalized",
                         variable=self.loudness).pack(side="left", padx=12)
@@ -163,28 +170,30 @@ class App(ttk.Frame):
     # -- helpers ----------------------------------------------------------
     def _refresh_library(self):
         lib = self.library
-        names = [STATIONS[s].name for s in (lib or {}).get("stations", []) if s in STATIONS]
+        names = [station_label(STATIONS[s]) for s in (lib or {}).get("stations", []) if s in STATIONS]
         self.station_box["values"] = names
         if names and self.station.get() not in names:
             self.station.set(names[0])
-        if lib:
-            self.lib_label["text"] = (f"Biblioteca lista: {len(names)} emisora(s), {lib['songs']} canciones, "
-                                      f"{lib['voices']} locuciones (extraída {lib['created']}).")
-        else:
-            self.lib_label["text"] = "Aún no se han extraído los archivos del juego."
+        for g, label in self.lib_labels.items():
+            info = (lib or {}).get("games", {}).get(g)
+            label["text"] = (f"Listo: {len(info['stations'])} emisoras, {info['songs']} canciones, "
+                             f"{info['voices']} locuciones (extraído {info['created']})." if info else
+                             "Aún no se han extraído los archivos de este juego.")
         state = "normal" if lib and not self.busy else "disabled"
         self.preview_btn["state"] = self.render_btn["state"] = state
 
     def _set_busy(self, busy):
         self.busy = busy
-        self.extract_btn["state"] = "disabled" if busy else "normal"
+        for btn in self.extract_btns.values():
+            btn["state"] = "disabled" if busy else "normal"
         self.cancel_btn["state"] = "normal" if busy else "disabled"
         self._refresh_library()
 
-    def _pick_game(self):
-        path = filedialog.askdirectory(title="Carpeta de Fallout: New Vegas", initialdir=self.game_dir.get() or None)
+    def _pick_game(self, game_id):
+        var = self.game_dirs[game_id]
+        path = filedialog.askdirectory(title=f"Carpeta de {GAMES[game_id].name}", initialdir=var.get() or None)
         if path:
-            self.game_dir.set(os.path.normpath(path))
+            var.set(os.path.normpath(path))
 
     def _pick_out(self):
         path = filedialog.askdirectory(title="Carpeta de salida", initialdir=self.out_dir.get() or None)
@@ -210,7 +219,7 @@ class App(ttk.Frame):
         if not 0 < minutes <= 1440:
             messagebox.showerror("Datos no válidos", "La duración debe estar entre 1 y 1440 minutos.")
             return None
-        station_id = next(s.id for s in STATIONS.values() if s.name == self.station.get())
+        station_id = next(s.id for s in STATIONS.values() if station_label(s) == self.station.get())
         return {"station": station_id, "seed": seed, "minutes": minutes}
 
     def _timeline(self, opts):
@@ -225,7 +234,7 @@ class App(ttk.Frame):
                 f"{items[-1]['block']} bloques · {len(items)} piezas")
 
     def _save_settings(self):
-        data = {"game_dir": self.game_dir.get(), "out_dir": self.out_dir.get(), "seed": self.seed.get(),
+        data = {"game_dirs": {g: v.get() for g, v in self.game_dirs.items()}, "out_dir": self.out_dir.get(), "seed": self.seed.get(),
                 "minutes": self.minutes.get(), "wild_wasteland": self.wild_wasteland.get(),
                 "fix_bugs": self.fix_bugs.get(), "avoid_repeats": self.avoid_repeats.get(),
                 "loudness": self.loudness.get(), "fmt": self.fmt.get()}
@@ -236,13 +245,13 @@ class App(ttk.Frame):
             pass
 
     # -- actions ----------------------------------------------------------
-    def _extract(self):
-        game_dir = self.game_dir.get().strip()
-        if not os.path.isfile(os.path.join(game_dir, "Data", "FalloutNV.esm")):
-            messagebox.showerror("Carpeta no válida", "En esa carpeta no está Data\\FalloutNV.esm.")
+    def _extract(self, game_id):
+        game_dir = self.game_dirs[game_id].get().strip()
+        if not is_game_dir(game_id, game_dir):
+            messagebox.showerror("Carpeta no válida", f"En esa carpeta no está Data\\{GAMES[game_id].esm}.")
             return
         self._save_settings()
-        self._run(lambda progress, cancelled: ("library", build_library(game_dir, LIBRARY, progress)))
+        self._run(lambda progress, cancelled: ("library", build_library(game_dir, LIBRARY, progress, game_id)))
 
     def _preview(self):
         opts = self._read_options()
@@ -326,8 +335,8 @@ def main():
     # An ffmpeg.exe placed next to the app is used even if it is not on the PATH.
     os.environ["PATH"] = APP_DIR + os.pathsep + os.environ.get("PATH", "")
     root = tk.Tk()
-    root.title("Fallout: New Vegas · Generador de radio")
-    root.geometry("900x720")
+    root.title("Fallout 3 y New Vegas · Generador de radio")
+    root.geometry("960x780")
     root.minsize(760, 560)
     if not ffmpeg_available():
         messagebox.showerror("Falta ffmpeg", "No se encuentra ffmpeg/ffprobe en el PATH. Instálalo para poder "
