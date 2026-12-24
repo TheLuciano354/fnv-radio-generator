@@ -5,6 +5,7 @@ Library layout (paths mirror the game's Data folder):
     library/stations/<id>.json      dialogue graph of each station
     library/sound/songs/...         every song of the game (mp3)
     library/sound/voice/...         voice lines used by the supported stations
+    library/fo4/..., library/fo76/...   the same for those games, which share file names
 """
 import collections
 import concurrent.futures
@@ -16,6 +17,7 @@ import struct
 import subprocess
 import time
 
+from . import creation
 from .bsa import BSA
 from .esm import iter_records, read_masters
 from .stations import GAMES, STATIONS
@@ -177,6 +179,34 @@ def probe_duration(path):
     return float(out.stdout.strip() or 0)
 
 
+def export_game(game_id, stations, data_dir, progress=lambda msg, frac: None):
+    """Same as creation.export_game, for the older games."""
+    game = GameFiles(data_dir)
+    all_names = game.names()
+    voices = collections.defaultdict(dict)  # (plugin, local formid) -> {response: game path}
+    for name in sorted(all_names):
+        parts = name.split("\\")
+        m = VOICE_RE.search(name)
+        if m and len(parts) == 5 and parts[1] == "voice":
+            voices[(parts[2], int(m.group(1), 16) & 0xFFFFFF)][int(m.group(2))] = name
+
+    wanted = {n for n in all_names if n.startswith("sound\\songs\\") and n.endswith(".mp3")}
+    exported = []
+    loads = {}  # stations of the same plugins share the parsed records
+    for i, station in enumerate(stations):
+        progress(f"Leyendo {station.plugin} ({station.name})…", 0.05 + 0.25 * i / len(stations))
+        plugins = (station.plugin,) + tuple(a for a in station.addons if os.path.isfile(os.path.join(data_dir, a)))
+        if plugins not in loads:
+            loads[plugins] = LoadOrder(data_dir, *plugins)
+        data = export_station(station, loads[plugins], voices)
+        for lines in data["topics"].values():
+            for line in lines:
+                wanted.update(line.get("voice", []))
+                wanted.update(p for p in (line.get("song"), line.get("song_fixed")) if p)
+        exported.append(data)
+    return exported, {n: n for n in wanted if n in all_names}, {}, game.read
+
+
 def is_game_dir(game_id, path):
     return bool(path) and os.path.isfile(os.path.join(path, "Data", GAMES[game_id].esm))
 
@@ -190,43 +220,25 @@ def build_library(game_dir, library_dir, progress=lambda msg, frac: None, game_i
     if not is_game_dir(game_id, game_dir):
         raise FileNotFoundError(f"No se encuentra {GAMES[game_id].esm} en {data_dir}")
 
-    progress("Leyendo archivos BSA…", 0.02)
-    game = GameFiles(data_dir)
-    all_names = game.names()
-    voices = collections.defaultdict(dict)  # (plugin, local formid) -> {response: game path}
-    for name in sorted(all_names):
-        parts = name.split("\\")
-        m = VOICE_RE.search(name)
-        if m and len(parts) == 5 and parts[1] == "voice":
-            voices[(parts[2], int(m.group(1), 16) & 0xFFFFFF)][int(m.group(2))] = name
-
     os.makedirs(os.path.join(library_dir, "stations"), exist_ok=True)
-    wanted = {n for n in all_names if n.startswith("sound\\songs\\") and n.endswith(".mp3")}
-    exported = []
-    stations = [s for s in STATIONS.values() if s.game == game_id]
-    loads = {}  # stations of the same plugins share the parsed records
-    for i, station in enumerate(stations):
-        progress(f"Leyendo {station.plugin} ({station.name})…", 0.05 + 0.25 * i / len(stations))
-        plugins = (station.plugin,) + tuple(a for a in station.addons if os.path.isfile(os.path.join(data_dir, a)))
-        if plugins not in loads:
-            loads[plugins] = LoadOrder(data_dir, *plugins)
-        data = export_station(station, loads[plugins], voices)
-        for lines in data["topics"].values():
-            for line in lines:
-                wanted.update(line.get("voice", []))
-                wanted.update(p for p in (line.get("song"), line.get("song_fixed")) if p)
-        with open(os.path.join(library_dir, "stations", f"{station.id}.json"), "w", encoding="utf-8") as f:
+    progress("Leyendo los archivos del juego…", 0.02)
+    # the stations of a DLC that isn't installed are left out
+    stations = [s for s in STATIONS.values()
+                if s.game == game_id and os.path.isfile(os.path.join(data_dir, s.plugin))]
+    export = creation.export_game if GAMES[game_id].creation else export_game
+    exported, audio, gains, read = export(game_id, stations, data_dir, progress)
+    for data in exported:
+        with open(os.path.join(library_dir, "stations", f"{data['id']}.json"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
-        exported.append(station.id)
 
-    wanted = sorted(n for n in wanted if n in all_names)
+    wanted = sorted(audio)
     for i, name in enumerate(wanted):
         if i % 10 == 0:
             progress(f"Extrayendo audio {i + 1}/{len(wanted)}…", 0.3 + 0.5 * i / len(wanted))
         dest = os.path.join(library_dir, name)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as f:
-            f.write(game.read(name))
+            f.write(read(audio[name]))
 
     progress("Midiendo duraciones…", 0.8)
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -237,9 +249,9 @@ def build_library(game_dir, library_dir, progress=lambda msg, frac: None, game_i
     games[game_id] = {
         "game_dir": game_dir,
         "created": time.strftime("%Y-%m-%d %H:%M"),
-        "stations": exported,
-        "songs": sum(1 for n in wanted if n.startswith("sound\\songs\\")),
-        "voices": sum(1 for n in wanted if n.startswith("sound\\voice\\")),
+        "stations": [d["id"] for d in exported],
+        "songs": sum(1 for n in wanted if "\\voice\\" not in n),
+        "voices": sum(1 for n in wanted if "\\voice\\" in n),
         "files": wanted,
     }
     kept = {n for g, info in games.items() if g != game_id for n in info["files"]}
@@ -247,6 +259,8 @@ def build_library(game_dir, library_dir, progress=lambda msg, frac: None, game_i
         "games": games,
         "stations": [s for s in STATIONS if any(s in g["stations"] for g in games.values())],
         "durations": {**{n: d for n, d in old.get("durations", {}).items() if n in kept}, **durations},
+        # dB the game adds to some files: its songs are stored louder than they sound
+        "gains": {**{n: g for n, g in old.get("gains", {}).items() if n in kept}, **gains},
     }
     with open(os.path.join(library_dir, "library.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)

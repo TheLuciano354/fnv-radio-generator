@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import tempfile
 
-from .engine import GameProfile, RadioStation
+from .engine import GameProfile, station_for
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -59,8 +59,8 @@ def build_timeline(station_data, library, library_dir, seed, minutes, wild_waste
     """
     perks = {"WildWasteland"} if wild_wasteland else set()
     profile = GameProfile(station_data.get("profile"), perks)
-    station = RadioStation(station_data, profile, seed=seed, fix_bugs=fix_bugs,
-                           avoid_repeated_lines=avoid_repeated_lines)
+    station = station_for(station_data, profile, seed=seed, fix_bugs=fix_bugs,
+                          avoid_repeated_lines=avoid_repeated_lines)
     durations = library["durations"]
     topic_of = {l["formid"]: t for t, lines in station_data["topics"].items() for l in lines}
     target = minutes * 60
@@ -117,15 +117,22 @@ def _ffmpeg(*args):
         raise RuntimeError(f"ffmpeg falló: {proc.stderr.strip()[-500:]}")
 
 
-def render(items, library_dir, out_path, fmt="mp3", loudness="original", gap=0.35, header="",
+def render(items, library_dir, out_path, fmt="mp3", loudness="original", gap=0.35, header="", gains=None,
            progress=lambda msg, frac: None, cancelled=lambda: False):
     """Decode every piece to a common PCM format, concatenate and encode once.
 
+    `gains` are the dB the game adds to each file (library["gains"]).
     Next to the audio it writes <name>.txt (tracklist) and <name>.timeline.json.
     """
     spec = FORMATS[fmt]
     rate = str(spec["rate"])
-    level = ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"] if loudness == "normalized" else []
+    gains = gains or {}
+
+    def level(name):
+        if loudness == "normalized":
+            return ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]
+        return ["-af", f"volume={gains[name]}dB"] if name in gains else []
+
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="fnvradio_") as tmp:
@@ -139,7 +146,7 @@ def render(items, library_dir, out_path, fmt="mp3", loudness="original", gap=0.3
                 raise InterruptedError
             progress(f"Preparando pieza {i + 1}/{len(unique)}", 0.85 * i / len(unique))
             wav = os.path.join(tmp, f"{i:05d}.wav")
-            _ffmpeg("-i", os.path.join(library_dir, name), *level, "-ar", rate, "-ac", "2",
+            _ffmpeg("-i", os.path.join(library_dir, name), *level(name), "-ar", rate, "-ac", "2",
                     "-c:a", "pcm_s16le", wav)
             decoded[name] = wav
 

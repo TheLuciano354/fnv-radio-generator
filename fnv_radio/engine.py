@@ -3,6 +3,8 @@
 Conditions decide which lines are valid, result scripts update the quest
 variables, and when no choice is left the conversation ends and the station
 starts again at RadioHello.
+
+The stations of Fallout 4 and 76 have scenes instead of choices: see SceneStation.
 """
 import operator
 import random
@@ -101,5 +103,108 @@ class RadioStation:
             options = [t for t in line["choices"] if self.candidates(t)]
             line = self.pick(self.rng.choice(options)) if options else None
 
+    def script_of(self, line):
+        return line["script_fixed"] if self.fix_bugs and "script_fixed" in line else line["script"]
+
     def song_file(self, line):
         return line.get("song_fixed") if self.fix_bugs and "song_fixed" in line else line["song"]
+
+
+class SceneStation(RadioStation):
+    """Fallout 4 and 76: a scene is a list of phases, and each one whose conditions are met may
+    say a line, play a song, start another scene or draw the next piece from a bag.
+
+    A block goes from the station's first scene until something starts it again.
+    """
+
+    def __init__(self, data, *args, **kwargs):
+        super().__init__(data, *args, **kwargs)
+        self.vars.update({k: float(v) for k, v in data["initial"].items()})
+        self.scenes = data["scenes"]
+        self.start = data["start"]
+        self.bags = {name: {**bag, "left": [], "last": []} for name, bag in data["bags"].items()}
+        # lines with something wrong, and what replaces them
+        skip = "wrong" if self.fix_bugs else "fixed_only"
+        self.topics = {t: [l for l in lines if not l.get(skip)] for t, lines in self.topics.items()}
+        self._at = 0
+        self._played = set()  # phases of the current scene that were heard
+
+    def _value(self, cond):
+        if cond["function"] == "GetRandomPercent":
+            return float(self.rng.choice(range(100)))
+        if cond["function"] == "PhasePlayed":
+            return float(int(cond["args"]) in self._played)
+        return super()._value(cond)
+
+    def draw(self, name):
+        """Next item of a bag: one of each in random order, or any but the last few."""
+        bag = self.bags[name]
+        items = bag["items"]
+        if "recent" in bag:
+            choices = [i for i in range(len(items)) if i not in bag["last"]]
+            i = self.rng.choice(choices)
+            bag["last"] = ([i] + bag["last"])[:bag["recent"]]
+        else:
+            choices = bag["left"]
+            if not choices:  # refilled: the first one can't be the last one that played
+                bag["left"] = choices = list(range(len(items)))
+                offset = bag.get("guard_fixed", bag["guard"]) if self.fix_bugs else bag["guard"]
+                guard = bag["last"][0] + offset if bag["last"] else -1
+                i = self.rng.choice([i for i in choices if i != guard])
+            else:
+                i = self.rng.choice(choices)
+            choices.remove(i)
+            bag["last"] = [i]
+        return items[i]
+
+    def _scene(self, name, at=0):
+        """Yield the lines of a scene; returns the (scene, phase) it starts, or None."""
+        scene = self.scenes[name]
+        target = None
+        self._played = set()
+        self.run_script(scene["begin"])
+        for i, phase in enumerate(scene["phases"][at:], at):
+            if not self.valid(phase):
+                continue
+            self.run_script(phase["begin"])
+            for step in phase["steps"]:
+                if "draw" in step:
+                    item = self.draw(step["draw"])
+                    if isinstance(item, str):
+                        yield from self._scene(item)
+                    else:
+                        self.vars[step["draw"]] = float(item)
+                elif "play" in step:
+                    yield from self._scene(step["play"])
+                elif "scene" in step:
+                    if self.valid(step):
+                        target = step["scene"], step["phase"]
+                else:
+                    line = self.pick(step["topic"])
+                    if line:
+                        self._said.add(line["formid"])
+                        self._played.add(i)
+                        yield line
+                        self.run_script(self.script_of(line))
+                        if line.get("scene"):
+                            target = line["scene"], 0
+                if target:
+                    break
+            self.run_script(phase["end"])
+            if target:
+                break
+        self.run_script(scene["end"])
+        return target
+
+    def conversation(self):
+        self._said.clear()
+        target = self.start, self._at
+        while target:
+            target = yield from self._scene(*target)
+            if target and target[0] == self.start:
+                break
+        self._at = target[1] if target else 0
+
+
+def station_for(data, *args, **kwargs):
+    return (SceneStation if "scenes" in data else RadioStation)(data, *args, **kwargs)

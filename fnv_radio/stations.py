@@ -1,12 +1,16 @@
 """Games and radio stations the generator knows how to rebuild."""
 from dataclasses import dataclass, field
 
+from . import titles
+from .creation import rotation
+
 
 @dataclass(frozen=True)
 class Game:
     id: str
     name: str
     esm: str             # main plugin, used to recognise the game folder
+    creation: bool = field(default=False, kw_only=True)  # Creation Engine: read by creation.py
     folders: tuple       # folder names under steamapps/common
 
 
@@ -24,12 +28,25 @@ class Station:
     titles: dict = field(default_factory=dict)
     # game state the conditions see; anything not listed counts as 0
     profile: dict = field(default_factory=dict)
+    # -- Creation Engine games
+    scene: str = ""      # EditorID of the scene the station starts (and starts again) with
+    program: object = None  # function that writes the scenes when the game's server decides them
+    draws: tuple = ()    # (bag name, bag, scene, phase): songs drawn by the quest's script
+    # INFO FormID -> extra keys: "script_fixed" or "wrong", used in "fixed" mode
+    line_fixes: dict = field(default_factory=dict)
 
 
 GAMES = {
     "fnv": Game("fnv", "Fallout: New Vegas", "FalloutNV.esm", ("Fallout New Vegas",)),
     "fo3": Game("fo3", "Fallout 3", "Fallout3.esm", ("Fallout 3 goty", "Fallout 3")),
+    "fo4": Game("fo4", "Fallout 4", "Fallout4.esm", ("Fallout 4",), creation=True),
+    "fo76": Game("fo76", "Fallout 76", "SeventySix.esm", ("Fallout76", "Fallout 76"), creation=True),
 }
+
+# The player has just left Vault 111 and reached the Commonwealth.
+COMMONWEALTH = {"GameDaysPassed": 1, "GetStage(MQ102)": 10}
+# Lines saying that song 11 (Mighty Mighty Man) is by Tex Beneke; the right ones come after them.
+DIAMOND_CITY_FIXES = {"00087766": {"wrong": True}, "00061546": {"wrong": True}}
 
 STATIONS = {
     "rnv": Station(
@@ -51,6 +68,25 @@ STATIONS = {
         name="Mojave Music Radio",
         plugin="FalloutNV.esm",
         quest="vCountryRadioQuest",
+    ),
+    "owb": Station(
+        id="owb",
+        name="Mysterious Broadcast",
+        plugin="OldWorldBlues.esm",
+        quest="NVDLC03RadioBroadcast",
+        # every line has the same placeholder text instead of its song title
+        titles={
+            "mus_blues_for_you": "Blues for You",
+            "mus_jazz_blues_gt": "Jazz Blues",
+            "mus_jazz_club_blues_cas": "Jazz Club Blues",
+            "mus_joe_cool_cas": "Joe Cool",
+            "mus_manhattan": "Manhattan",
+            "mus_sleepy_town_blues_cas": "Sleepy Town Blues",
+            "mus_slow_bounce": "Slow Bounce",
+            "mus_slow_sax_kos": "Slow Sax",
+            "mus_why_dont_you_do_right": "Why Don't You Do Right",
+            "mus_dlc01_veratheme_01": "Begin Again (tema de Vera)",
+        },
     ),
     "gnr": Station(
         id="gnr",
@@ -118,5 +154,109 @@ STATIONS = {
             "mus_violin_z_sarasate_radio": "Zigeunerweisen · P. de Sarasate",
         },
         profile={"GameDaysPassed": 1, "GetPCIsSex(0)": 1},
+    ),
+    "dcr": Station(
+        id="dcr",
+        name="Diamond City Radio",
+        plugin="Fallout4.esm",
+        quest="RadioDiamondCity",
+        game="fo4",
+        scene="DiamondCityRadioMusicScene",
+        profile=COMMONWEALTH,
+        titles=titles.DIAMOND_CITY,
+        line_fixes=DIAMOND_CITY_FIXES,
+    ),
+    "dct": Station(
+        id="dct",
+        name="Diamond City Radio (Travis seguro)",
+        plugin="Fallout4.esm",
+        quest="RadioDiamondCity",
+        game="fo4",
+        scene="DiamondCityRadioMusicScene",
+        # after the quest that gives Travis some confidence, which starts in Diamond City
+        profile={**COMMONWEALTH, "RadioDCTravisConfident": 1, "GetStageDone(MQ103, 100)": 1},
+        titles=titles.DIAMOND_CITY,
+        line_fixes=DIAMOND_CITY_FIXES,
+    ),
+    "cl4": Station(
+        id="cl4",
+        name="Classical Radio",
+        plugin="Fallout4.esm",
+        quest="RadioInstituteQuest",
+        game="fo4",
+        scene="RadioInstituteQuestScene01",
+        titles=titles.INSTITUTE,
+        line_fixes={
+            # song 11 has no script, so the game plays the previous song again
+            "0019B4DC": {"script_fixed": "\n".join(
+                ["set CurrentSong to 11"]
+                + [f"set LastSongPlayed{i:02d} to LastSongPlayed{i - 1:02d}" for i in range(18, 1, -1)]
+                + ["set LastSongPlayed01 to CurrentSong"])},
+            "0019B4E4": {"wrong": True},  # Mozart's Lacrimosa, whose file isn't in the game
+        },
+    ),
+    "frd": Station(
+        id="frd",
+        name="Radio Freedom",
+        plugin="Fallout4.esm",
+        quest="MinutemenCentralQuest",
+        game="fo4",
+        scene="MinutemenRadioMainLoop",
+        # The script shuffles the 11 songs; meaning to avoid the last one, it avoids the next.
+        draws=(("NextSong", {"items": list(range(1, 12)), "guard": 1, "guard_fixed": 0}, "MinutemenRadioMainLoop", 4),),
+        titles=titles.MINUTEMEN,
+        # song 8 points to a test file that isn't in the game, but the song is
+        sound_fixes={"MUSRadioMinutemen08": "sound\\fx\\mus\\radio\\minutemen\\mus_radio_minutemen_08.xwm"},
+        profile={"GameHour": -1},  # only the lines that don't say what time it is
+    ),
+    "rdr": Station(
+        id="rdr",
+        name="Raider Radio",
+        plugin="DLCNukaWorld.esm",
+        quest="DLC04RadioQuest",
+        game="fo4",
+        scene="DLC04RadioQuestStationIdentScene01",
+        titles=titles.RED_EYE,
+        # the player has just become the Overboss
+        profile={"GetStageDone(DLC04MQ01, 1000)": 1, "GetIsSex(0)": 1},
+    ),
+    # Fallout 76: the scenes are in the game's files, the order is decided by Bethesda's servers.
+    # What the scripts leave visible: lists that empty and fill up again, the last piece played
+    # and, in Pirate Radio, turns of songs, commercials and dramas.
+    "apr": Station(
+        id="apr",
+        name="Appalachia Radio",
+        plugin="SeventySix.esm",
+        quest="SQ_RadioAppalachia",
+        game="fo76",
+        program=rotation(("songsData", 1, 0)),
+        titles=titles.APPALACHIA,
+    ),
+    "cl7": Station(
+        id="cl7",
+        name="Classical Radio",
+        plugin="SeventySix.esm",
+        quest="SQ_RadioClassical",
+        game="fo76",
+        program=rotation(("songsData", 1, 0)),
+        titles=titles.CLASSICAL_76,
+    ),
+    "prt": Station(
+        id="prt",
+        name="Pirate Radio",
+        plugin="SeventySix.esm",
+        quest="SQ_RadioPirate",
+        game="fo76",
+        program=rotation(("songsData", 1, 0), ("commercialsData", 1, 0), ("dramasData", 1, 0)),
+        titles=titles.PIRATE,
+    ),
+    "deb": Station(
+        id="deb",
+        name="The Debunker",
+        plugin="SeventySix.esm",
+        quest="SDOW_SQ_DebunkerRadio",
+        game="fo76",
+        program=rotation(("songsData", 3, 2), ("GenericReports", 1, 0)),
+        titles=titles.DEBUNKER,
     ),
 }

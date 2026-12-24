@@ -14,6 +14,7 @@ Inventario sacado de `FalloutNV.esm`, `DeadMoney.esm`, `HonestHearts.esm`, `OldW
 | **Radio New Vegas** | `RadioNewVegas` | Mr. New Vegas: 196 locuciones + 19 canciones | ✅ ([cómo funciona](como-funciona-radio-new-vegas.md)) |
 | **Black Mountain Radio** | `RadioBlackMountain` | Tabitha, Rhonda y Raúl: 156 locuciones (149 con audio) + 15 canciones country | ✅ |
 | **Mojave Music Radio** | `vCountryRadioQuest` | 15 canciones country, sin locutor | ✅ |
+| **Mysterious Broadcast**, «Emisión misteriosa» (Old World Blues) | `NVDLC03RadioBroadcast` | 10 piezas de jazz y blues, sin locutor | ✅ |
 
 ### Black Mountain Radio
 
@@ -27,6 +28,10 @@ Inventario sacado de `FalloutNV.esm`, `DeadMoney.esm`, `HonestHearts.esm`, `OldW
 
 Solo canciones: una al azar, sin repetir las 3 últimas. Aquí *Stars of the Midnight Range* suena con su archivo correcto.
 
+### Mysterious Broadcast
+
+Solo canciones, una al azar. A diferencia de las demás emisoras **no recuerda las últimas**, así que puede sonar la misma dos veces seguidas. Nueve piezas son del juego base; la décima es una versión más larga del tema de Vera (2:14, frente a 1:18 en Dead Money) que solo suena aquí.
+
 ## B. Hilo musical (solo música, emisoras ocultas)
 
 Misma regla: canción aleatoria sin repetir las 3 últimas.
@@ -36,7 +41,6 @@ Misma regla: canción aleatoria sin repetir las 3 últimas.
 | Ultra-Luxe (clásica) | `vUltraLuxeRadioQuest` | 7 entradas / 6 archivos (Vivaldi, Bach, Mozart, *Lakmé*…). Bug: *Spring Song* apunta al concierto de Mozart |
 | Gomorrah, música del salón | `vGomorrahRadioQuest` | 6 jazz/blues |
 | Tops | `TopsRadioQuest` | 8 |
-| Old World Blues, "Emisión misteriosa" | `NVDLC03RadioBroadcast` | 10 jazz, incluido el tema de Vera |
 | Dead Money, música ambiente del Sierra Madre | `NVDLC01RadioAMBMusic` | 3 |
 
 ## C. Señales habladas cortas (mensajes en bucle)

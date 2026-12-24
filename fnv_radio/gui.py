@@ -113,7 +113,7 @@ class App(ttk.Frame):
         opts = ttk.Frame(radio)
         opts.grid(row=3, column=0, columnspan=2, sticky="w", pady=6)
         ttk.Checkbutton(opts, text="Perk Yermo salvaje", variable=self.wild_wasteland).pack(side="left")
-        ttk.Checkbutton(opts, text="Corregir bug de Big Iron", variable=self.fix_bugs).pack(side="left", padx=12)
+        ttk.Checkbutton(opts, text="Corregir fallos del juego", variable=self.fix_bugs).pack(side="left", padx=12)
         ttk.Checkbutton(opts, text="No repetir locuciones dentro de un bloque",
                         variable=self.avoid_repeats).pack(side="left")
 
@@ -275,6 +275,7 @@ class App(ttk.Frame):
 
         def job(progress, cancelled):
             render(items, LIBRARY, out_path, fmt=fmt, loudness=loudness, gap=GAP, header=header,
+                   gains=self.library.get("gains"),
                    progress=progress, cancelled=cancelled)
             return "rendered", out_path
         self._run(job)
@@ -335,8 +336,8 @@ def main():
     # An ffmpeg.exe placed next to the app is used even if it is not on the PATH.
     os.environ["PATH"] = APP_DIR + os.pathsep + os.environ.get("PATH", "")
     root = tk.Tk()
-    root.title("Fallout 3 y New Vegas · Generador de radio")
-    root.geometry("960x780")
+    root.title("Fallout · Generador de radio")
+    root.geometry("960x870")
     root.minsize(760, 560)
     if not ffmpeg_available():
         messagebox.showerror("Falta ffmpeg", "No se encuentra ffmpeg/ffprobe en el PATH. Instálalo para poder "
