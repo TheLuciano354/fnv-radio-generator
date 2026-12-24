@@ -72,7 +72,6 @@ RULES = {
     "enc": (check_enc, 3),
     "aga": (check_aga, 1),
     "dcr": (check_songs(3), 10),
-    "dct": (check_songs(3), 10),
     "cl4": (check_songs(1), 15),  # some entries check the last 18 songs and others 15
     "frd": (check_songs(0, 1), 1),
     "rdr": (check_songs(1), 6),

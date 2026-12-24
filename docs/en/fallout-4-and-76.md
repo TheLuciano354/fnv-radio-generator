@@ -13,7 +13,7 @@ These games no longer use the dialogue graph of Fallout 3 and New Vegas. Each st
 | **Radio Freedom** | `MinutemenCentralQuest` | One announcer line and one tune. All 11 play once, shuffled, before starting over |
 | **Raider Radio** (Nuka-World) | `DLC04RadioQuest` | Station ID, announcement, song with intro and outro, and a news story if there is one. The 7 songs always play in the same order |
 
-Game state used by the program: just arrived in the Commonwealth; for the confident Travis, after the quest that gives him confidence; for Raider Radio, just made Overboss. *Rocket 69* and Magnolia's 5 songs are unlocked during the game, so they don't play. Radio Freedom leaves out the lines that tell the time.
+Game state used by the program: just arrived in the Commonwealth; with the **Travis seguro de sí mismo** (confident Travis) option, after the quest that gives him confidence; for Raider Radio, just made Overboss. *Rocket 69* and Magnolia's 5 songs are unlocked during the game, so they don't play. Radio Freedom leaves out the lines that tell the time.
 
 Game bugs fixed by the **Corregir fallos del juego** (fix game bugs) option:
 

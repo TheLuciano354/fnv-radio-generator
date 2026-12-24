@@ -28,6 +28,8 @@ class Station:
     titles: dict = field(default_factory=dict)
     # game state the conditions see; anything not listed counts as 0
     profile: dict = field(default_factory=dict)
+    # what the "confident Travis" option changes in that state; empty where it does nothing
+    travis: dict = field(default_factory=dict)
     # -- Creation Engine games
     scene: str = ""      # EditorID of the scene the station starts (and starts again) with
     program: object = None  # function that writes the scenes when the game's server decides them
@@ -163,18 +165,8 @@ STATIONS = {
         game="fo4",
         scene="DiamondCityRadioMusicScene",
         profile=COMMONWEALTH,
-        titles=titles.DIAMOND_CITY,
-        line_fixes=DIAMOND_CITY_FIXES,
-    ),
-    "dct": Station(
-        id="dct",
-        name="Diamond City Radio (Travis seguro)",
-        plugin="Fallout4.esm",
-        quest="RadioDiamondCity",
-        game="fo4",
-        scene="DiamondCityRadioMusicScene",
         # after the quest that gives Travis some confidence, which starts in Diamond City
-        profile={**COMMONWEALTH, "RadioDCTravisConfident": 1, "GetStageDone(MQ103, 100)": 1},
+        travis={"RadioDCTravisConfident": 1, "GetStageDone(MQ103, 100)": 1},
         titles=titles.DIAMOND_CITY,
         line_fixes=DIAMOND_CITY_FIXES,
     ),

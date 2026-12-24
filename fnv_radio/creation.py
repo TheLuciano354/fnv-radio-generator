@@ -609,7 +609,7 @@ class StationExporter:
                  if r.type == "GLOB" and r.get("FLTV")}
         profile = {n: round(world[n], 3) for n in sorted(names) if world.get(n)}
         return {"id": s.id, "name": s.name, "game": s.game, "quest": s.quest,
-                "profile": {**profile, **s.profile},
+                "profile": {**profile, **s.profile}, **({"travis": s.travis} if s.travis else {}),
                 "quest_variables": {str(i): n for i, n in enumerate(self.numbers)}, "initial": initial,
                 "start": start, "scenes": self.scenes, "bags": self.bags, "topics": self.topics}
 

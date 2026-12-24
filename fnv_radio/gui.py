@@ -60,6 +60,7 @@ class App(ttk.Frame):
         self.seed = tk.StringVar(value=str(s.get("seed", secrets.randbelow(2 ** 32))))
         self.minutes = tk.StringVar(value=str(s.get("minutes", 60)))
         self.wild_wasteland = tk.BooleanVar(value=s.get("wild_wasteland", False))
+        self.travis = tk.BooleanVar(value=s.get("confident_travis", False))
         self.fix_bugs = tk.BooleanVar(value=s.get("fix_bugs", True))
         self.avoid_repeats = tk.BooleanVar(value=s.get("avoid_repeats", True))
         self.loudness = tk.StringVar(value=s.get("loudness", "original"))
@@ -68,6 +69,7 @@ class App(ttk.Frame):
 
         self._build()
         self._refresh_library()
+        self._refresh_options()
         self.grid(sticky="nsew")
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
@@ -116,6 +118,9 @@ class App(ttk.Frame):
         ttk.Checkbutton(opts, text="Corregir fallos del juego", variable=self.fix_bugs).pack(side="left", padx=12)
         ttk.Checkbutton(opts, text="No repetir locuciones dentro de un bloque",
                         variable=self.avoid_repeats).pack(side="left")
+        self.travis_btn = ttk.Checkbutton(opts, text="Travis seguro de sí mismo", variable=self.travis)
+        self.travis_btn.pack(side="left", padx=12)
+        self.station.trace_add("write", lambda *_: self._refresh_options())
 
         ttk.Label(radio, text="Volumen").grid(row=4, column=0, sticky="w")
         vol = ttk.Frame(radio)
@@ -182,6 +187,13 @@ class App(ttk.Frame):
         state = "normal" if lib and not self.busy else "disabled"
         self.preview_btn["state"] = self.render_btn["state"] = state
 
+    def _station_id(self):
+        return next((s.id for s in STATIONS.values() if station_label(s) == self.station.get()), None)
+
+    def _refresh_options(self):
+        station = STATIONS.get(self._station_id())
+        self.travis_btn["state"] = "normal" if station and station.travis else "disabled"
+
     def _set_busy(self, busy):
         self.busy = busy
         for btn in self.extract_btns.values():
@@ -219,23 +231,26 @@ class App(ttk.Frame):
         if not 0 < minutes <= 1440:
             messagebox.showerror("Datos no válidos", "La duración debe estar entre 1 y 1440 minutos.")
             return None
-        station_id = next(s.id for s in STATIONS.values() if station_label(s) == self.station.get())
-        return {"station": station_id, "seed": seed, "minutes": minutes}
+        station_id = self._station_id()
+        return {"station": station_id, "seed": seed, "minutes": minutes,
+                "travis": self.travis.get() and bool(STATIONS[station_id].travis)}
 
     def _timeline(self, opts):
         data = load_station(LIBRARY, opts["station"])
         return build_timeline(data, self.library, LIBRARY, opts["seed"], opts["minutes"],
                               wild_wasteland=self.wild_wasteland.get(), fix_bugs=self.fix_bugs.get(),
-                              avoid_repeated_lines=self.avoid_repeats.get(), gap=GAP)
+                              avoid_repeated_lines=self.avoid_repeats.get(), gap=GAP,
+                              confident_travis=opts["travis"])
 
     def _header(self, opts, items):
         end = items[-1]["start"] + items[-1]["duration"]
-        return (f"{STATIONS[opts['station']].name} · semilla {opts['seed']} · {stamp(end)} · "
+        travis = " (Travis seguro)" if opts["travis"] else ""
+        return (f"{STATIONS[opts['station']].name}{travis} · semilla {opts['seed']} · {stamp(end)} · "
                 f"{items[-1]['block']} bloques · {len(items)} piezas")
 
     def _save_settings(self):
         data = {"game_dirs": {g: v.get() for g, v in self.game_dirs.items()}, "out_dir": self.out_dir.get(), "seed": self.seed.get(),
-                "minutes": self.minutes.get(), "wild_wasteland": self.wild_wasteland.get(),
+                "minutes": self.minutes.get(), "confident_travis": self.travis.get(), "wild_wasteland": self.wild_wasteland.get(),
                 "fix_bugs": self.fix_bugs.get(), "avoid_repeats": self.avoid_repeats.get(),
                 "loudness": self.loudness.get(), "fmt": self.fmt.get()}
         try:
@@ -269,7 +284,8 @@ class App(ttk.Frame):
         header = self._header(opts, items)
         self._show(tracklist_text(items, header))
         fmt = self.fmt.get()
-        name = f"{opts['station']}_semilla{opts['seed']}_{opts['minutes']:g}min{FORMATS[fmt]['ext']}"
+        variant = "_travis-seguro" if opts["travis"] else ""
+        name = f"{opts['station']}{variant}_semilla{opts['seed']}_{opts['minutes']:g}min{FORMATS[fmt]['ext']}"
         out_path = os.path.join(self.out_dir.get(), name)
         loudness = self.loudness.get()
 

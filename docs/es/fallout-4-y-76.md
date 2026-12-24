@@ -13,7 +13,7 @@ Estos juegos ya no usan el grafo de diálogo de Fallout 3 y New Vegas. Cada emis
 | **Radio Freedom** | `MinutemenCentralQuest` | Una frase del locutor y un tema. Los 11 suenan una vez, barajados, antes de volver a empezar |
 | **Raider Radio** (Nuka-World) | `DLC04RadioQuest` | Indicativo, aviso, canción presentada y despedida, y noticia si la hay. Las 7 canciones siempre en el mismo orden |
 
-Estado de la partida que usa el programa: recién llegado a la Commonwealth; en la versión del Travis seguro, tras la misión que le da confianza; en Raider Radio, recién nombrado gran líder. *Rocket 69* y las 5 canciones de Magnolia se desbloquean durante la partida, así que no suenan. Radio Freedom omite los avisos que dicen la hora.
+Estado de la partida que usa el programa: recién llegado a la Commonwealth; con la opción **Travis seguro de sí mismo**, tras la misión que le da confianza; en Raider Radio, recién nombrado gran líder. *Rocket 69* y las 5 canciones de Magnolia se desbloquean durante la partida, así que no suenan. Radio Freedom omite los avisos que dicen la hora.
 
 Fallos del juego que corrige la opción **Corregir fallos del juego**:
 

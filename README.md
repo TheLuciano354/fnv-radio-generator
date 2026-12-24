@@ -19,7 +19,7 @@ Fallout 3 stations:
 
 Fallout 4 stations (voices in your game's language):
 
-- **Diamond City Radio**: Travis, news, ads and 41 songs (6 are unlocked by playing and are left out), in two versions: the nervous Travis of the beginning and the confident one.
+- **Diamond City Radio**: Travis, news, ads and 41 songs (6 are unlocked by playing and are left out), with the nervous Travis of the beginning or, as an option, the confident one.
 - **Classical Radio**: 28 classical pieces.
 - **Radio Freedom**: the Minutemen and their 11 tunes.
 - **Raider Radio** (needs the Nuka-World DLC): Red Eye, his news and his 7 songs.

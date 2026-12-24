@@ -51,14 +51,15 @@ def song_title(text, path):
 
 
 def build_timeline(station_data, library, library_dir, seed, minutes, wild_wasteland=False,
-                   fix_bugs=True, avoid_repeated_lines=True, gap=0.35):
+                   fix_bugs=True, avoid_repeated_lines=True, gap=0.35, confident_travis=False):
     """Return the list of pieces (songs and voice lines) that fill `minutes` of radio.
 
     The broadcast ends at the end of a conversation or after the first song that
     reaches the target (some stations, like Black Mountain, chain for half an hour).
     """
     perks = {"WildWasteland"} if wild_wasteland else set()
-    profile = GameProfile(station_data.get("profile"), perks)
+    state = {**station_data.get("profile", {}), **(station_data.get("travis", {}) if confident_travis else {})}
+    profile = GameProfile(state, perks)
     station = station_for(station_data, profile, seed=seed, fix_bugs=fix_bugs,
                           avoid_repeated_lines=avoid_repeated_lines)
     durations = library["durations"]

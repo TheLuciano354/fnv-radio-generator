@@ -19,7 +19,7 @@ Emisoras de Fallout 3:
 
 Emisoras de Fallout 4 (con las voces en el idioma de tu juego):
 
-- **Diamond City Radio**: Travis, noticias, anuncios y 41 canciones (6 se desbloquean jugando y no suenan), en dos versiones: el Travis nervioso del principio y el seguro de sí mismo.
+- **Diamond City Radio**: Travis, noticias, anuncios y 41 canciones (6 se desbloquean jugando y no suenan), con el Travis nervioso del principio o, como opción, el seguro de sí mismo.
 - **Classical Radio**: 28 piezas clásicas.
 - **Radio Freedom**: los Minutemen y sus 11 temas.
 - **Raider Radio** (necesita el DLC Nuka-World): Red Eye, sus noticias y sus 7 canciones.
