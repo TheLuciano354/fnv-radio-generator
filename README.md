@@ -42,6 +42,8 @@ Fallout 76 stations:
 - Output to **WAV**, **MP3 256 kbps VBR** or **Opus 128 kbps VBR**, plus a timestamped tracklist (`.txt`).
 - Keeps the **original game levels** (in New Vegas songs are much quieter than the host) or normalizes everything to −16 LUFS.
 - Options: no repeated lines within a block and, for Radio New Vegas, *Wild Wasteland* perk lines and a fix for the vanilla *Big Iron* / *Stars of the Midnight Range* bug. A few bugs of Fallout 4 are fixed too.
+- **Don't repeat songs** (**No repetir canciones hasta que suenen todas**, off by default): instead of the game's own rules, all the station's songs are shuffled, each plays once, and then they are shuffled again. The host never introduces a song and plays another: when none of the songs left has an introduction, it plays without one.
+- **Host** (**Locutor**, on by default): turn it off to leave only the music, with no hosts, news, speeches, ads or serials. With the same seed the songs and their order don't change.
 
 ## Requirements
 
@@ -72,7 +74,7 @@ python -m fnv_radio
 
 To build the `.exe` yourself run `build.bat`, which creates a virtual environment with PyInstaller and leaves `FNV Radio Generator.exe` in the project folder. Pushing a `v*` tag builds it on GitHub Actions and attaches it to a release.
 
-`tests/check_rules.py` simulates 5000 blocks of each station and checks the games' rules (needs an extracted `library/`).
+`tests/check_rules.py` simulates 5000 blocks of each station and checks the games' rules (needs an extracted `library/`). `tests/check_rounds.py` checks the options for not repeating songs and removing the host.
 
 ## How it works
 

@@ -180,7 +180,7 @@ With the starting state (globals at 0, nobody dead, nothing completed) about **1
 2. **Engine** (`fnv_radio/engine.py`): walks the graph the same way the game does, without hard-coding the sequence. It evaluates conditions (an `OR` condition is grouped with the next one; groups are `AND`ed), runs the result scripts (`set X to Y`, `set X to X + 1`) and picks with a seeded random generator, so the same seed always gives the same broadcast.
 3. **Render** (`fnv_radio/render.py`): decodes each piece to PCM, concatenates them with a 0.35 s gap and encodes once with ffmpeg (WAV, MP3 256 kbps VBR or Opus 128 kbps VBR). By default it keeps the game's original levels.
 
-Optional differences from the game: fixing the *Big Iron* bug and not repeating a spoken line within one block.
+Optional differences from the game: fixing the *Big Iron* bug and not repeating a spoken line within one block. Two more, for every station, are off unless you ask for them: playing every song once before any repeats, and leaving only the music.
 
 `tests/check_rules.py` simulates 5000 blocks and checks the rules from section 4.
 

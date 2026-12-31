@@ -63,6 +63,8 @@ class App(ttk.Frame):
         self.travis = tk.BooleanVar(value=s.get("confident_travis", False))
         self.fix_bugs = tk.BooleanVar(value=s.get("fix_bugs", True))
         self.avoid_repeats = tk.BooleanVar(value=s.get("avoid_repeats", True))
+        self.no_repeat = tk.BooleanVar(value=s.get("no_repeat", False))
+        self.host = tk.BooleanVar(value=s.get("host", True))
         self.loudness = tk.StringVar(value=s.get("loudness", "original"))
         self.fmt = tk.StringVar(value=s.get("fmt", "mp3"))
         self.status = tk.StringVar(value="Listo.")
@@ -120,31 +122,37 @@ class App(ttk.Frame):
                         variable=self.avoid_repeats).pack(side="left")
         self.travis_btn = ttk.Checkbutton(opts, text="Travis seguro de sí mismo", variable=self.travis)
         self.travis_btn.pack(side="left", padx=12)
+        more = ttk.Frame(radio)
+        more.grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        ttk.Checkbutton(more, text="No repetir canciones hasta que suenen todas",
+                        variable=self.no_repeat).pack(side="left")
+        self.host_btn = ttk.Checkbutton(more, text="Locutor (sin él, solo música)", variable=self.host)
+        self.host_btn.pack(side="left", padx=12)
         self.station.trace_add("write", lambda *_: self._refresh_options())
 
-        ttk.Label(radio, text="Volumen").grid(row=4, column=0, sticky="w")
+        ttk.Label(radio, text="Volumen").grid(row=5, column=0, sticky="w")
         vol = ttk.Frame(radio)
-        vol.grid(row=4, column=1, sticky="w", padx=6)
+        vol.grid(row=5, column=1, sticky="w", padx=6)
         ttk.Radiobutton(vol, text="Original del juego", value="original",
                         variable=self.loudness).pack(side="left")
         ttk.Radiobutton(vol, text="Normalizado (-16 LUFS)", value="normalized",
                         variable=self.loudness).pack(side="left", padx=12)
 
-        ttk.Label(radio, text="Formato").grid(row=5, column=0, sticky="w", pady=4)
+        ttk.Label(radio, text="Formato").grid(row=6, column=0, sticky="w", pady=4)
         fmt = ttk.Frame(radio)
-        fmt.grid(row=5, column=1, sticky="w", padx=6)
+        fmt.grid(row=6, column=1, sticky="w", padx=6)
         for key, spec in FORMATS.items():
             ttk.Radiobutton(fmt, text=spec["label"], value=key, variable=self.fmt).pack(side="left", padx=(0, 12))
 
-        ttk.Label(radio, text="Carpeta de salida").grid(row=6, column=0, sticky="w")
+        ttk.Label(radio, text="Carpeta de salida").grid(row=7, column=0, sticky="w")
         out = ttk.Frame(radio)
-        out.grid(row=6, column=1, sticky="ew", padx=6)
+        out.grid(row=7, column=1, sticky="ew", padx=6)
         out.columnconfigure(0, weight=1)
         ttk.Entry(out, textvariable=self.out_dir).grid(row=0, column=0, sticky="ew")
         ttk.Button(out, text="Examinar…", command=self._pick_out).grid(row=0, column=1, padx=(6, 0))
 
         buttons = ttk.Frame(radio)
-        buttons.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        buttons.grid(row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
         self.preview_btn = ttk.Button(buttons, text="Vista previa", command=self._preview)
         self.preview_btn.pack(side="left")
         self.render_btn = ttk.Button(buttons, text="Generar radio", command=self._render)
@@ -193,6 +201,7 @@ class App(ttk.Frame):
     def _refresh_options(self):
         station = STATIONS.get(self._station_id())
         self.travis_btn["state"] = "normal" if station and station.travis else "disabled"
+        self.host_btn["state"] = "normal" if station and station.host else "disabled"
 
     def _set_busy(self, busy):
         self.busy = busy
@@ -233,25 +242,33 @@ class App(ttk.Frame):
             return None
         station_id = self._station_id()
         return {"station": station_id, "seed": seed, "minutes": minutes,
-                "travis": self.travis.get() and bool(STATIONS[station_id].travis)}
+                "travis": self.travis.get() and bool(STATIONS[station_id].travis),
+                "no_repeat": self.no_repeat.get(), "host": self.host.get() or not STATIONS[station_id].host}
 
     def _timeline(self, opts):
         data = load_station(LIBRARY, opts["station"])
         return build_timeline(data, self.library, LIBRARY, opts["seed"], opts["minutes"],
                               wild_wasteland=self.wild_wasteland.get(), fix_bugs=self.fix_bugs.get(),
                               avoid_repeated_lines=self.avoid_repeats.get(), gap=GAP,
-                              confident_travis=opts["travis"])
+                              confident_travis=opts["travis"], no_repeat=opts["no_repeat"], host=opts["host"])
+
+    def _variants(self, opts):
+        """What the options change, for the header and the file name."""
+        return [name for name, on in (("Travis seguro", opts["travis"]), ("sin repetir", opts["no_repeat"]),
+                                      ("sin locutor", not opts["host"])) if on]
 
     def _header(self, opts, items):
         end = items[-1]["start"] + items[-1]["duration"]
-        travis = " (Travis seguro)" if opts["travis"] else ""
-        return (f"{STATIONS[opts['station']].name}{travis} · semilla {opts['seed']} · {stamp(end)} · "
+        variants = self._variants(opts)
+        variants = f" ({', '.join(variants)})" if variants else ""
+        return (f"{STATIONS[opts['station']].name}{variants} · semilla {opts['seed']} · {stamp(end)} · "
                 f"{items[-1]['block']} bloques · {len(items)} piezas")
 
     def _save_settings(self):
         data = {"game_dirs": {g: v.get() for g, v in self.game_dirs.items()}, "out_dir": self.out_dir.get(), "seed": self.seed.get(),
                 "minutes": self.minutes.get(), "confident_travis": self.travis.get(), "wild_wasteland": self.wild_wasteland.get(),
                 "fix_bugs": self.fix_bugs.get(), "avoid_repeats": self.avoid_repeats.get(),
+                "no_repeat": self.no_repeat.get(), "host": self.host.get(),
                 "loudness": self.loudness.get(), "fmt": self.fmt.get()}
         try:
             with open(SETTINGS, "w", encoding="utf-8") as f:
@@ -284,7 +301,7 @@ class App(ttk.Frame):
         header = self._header(opts, items)
         self._show(tracklist_text(items, header))
         fmt = self.fmt.get()
-        variant = "_travis-seguro" if opts["travis"] else ""
+        variant = "".join("_" + v.lower().replace(" ", "-") for v in self._variants(opts))
         name = f"{opts['station']}{variant}_semilla{opts['seed']}_{opts['minutes']:g}min{FORMATS[fmt]['ext']}"
         out_path = os.path.join(self.out_dir.get(), name)
         loudness = self.loudness.get()

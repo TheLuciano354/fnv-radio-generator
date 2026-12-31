@@ -180,7 +180,7 @@ Con el estado inicial (globales a 0, nadie muerto, nada completado) quedan unas 
 2. **Motor** (`fnv_radio/engine.py`): interpreta el grafo igual que el juego, sin codificar la secuencia a mano. Evalúa las condiciones (un `OR` se agrupa con la siguiente condición; los grupos se combinan con `AND`), ejecuta los result scripts (`set X to Y`, `set X to X + 1`) y elige con un generador aleatorio con semilla, así que la misma semilla da siempre la misma emisión.
 3. **Render** (`fnv_radio/render.py`): decodifica cada pieza a PCM, las concatena con 0,35 s de pausa y codifica una sola vez con ffmpeg (WAV, MP3 256 kbps VBR u Opus 128 kbps VBR). Por defecto conserva los niveles originales del juego.
 
-Diferencias opcionales respecto al juego: corregir el bug de *Big Iron* y no repetir la misma locución dentro de un bloque.
+Diferencias opcionales respecto al juego: corregir el bug de *Big Iron* y no repetir la misma locución dentro de un bloque. Hay otras dos, para todas las emisoras, que solo actúan si las pides: que suenen todas las canciones antes de repetir ninguna y dejar solo la música.
 
 `tests/check_rules.py` simula 5000 bloques y comprueba las reglas de la sección 4.
 

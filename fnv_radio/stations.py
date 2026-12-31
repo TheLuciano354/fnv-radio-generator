@@ -30,6 +30,7 @@ class Station:
     profile: dict = field(default_factory=dict)
     # what the "confident Travis" option changes in that state; empty where it does nothing
     travis: dict = field(default_factory=dict)
+    host: bool = True    # False: only music, nobody speaks
     # -- Creation Engine games
     scene: str = ""      # EditorID of the scene the station starts (and starts again) with
     program: object = None  # function that writes the scenes when the game's server decides them
@@ -68,12 +69,14 @@ STATIONS = {
     "mmr": Station(
         id="mmr",
         name="Mojave Music Radio",
+        host=False,
         plugin="FalloutNV.esm",
         quest="vCountryRadioQuest",
     ),
     "owb": Station(
         id="owb",
         name="Mysterious Broadcast",
+        host=False,
         plugin="OldWorldBlues.esm",
         quest="NVDLC03RadioBroadcast",
         # every line has the same placeholder text instead of its song title
@@ -173,6 +176,7 @@ STATIONS = {
     "cl4": Station(
         id="cl4",
         name="Classical Radio",
+        host=False,
         plugin="Fallout4.esm",
         quest="RadioInstituteQuest",
         game="fo4",
@@ -227,6 +231,7 @@ STATIONS = {
     "cl7": Station(
         id="cl7",
         name="Classical Radio",
+        host=False,
         plugin="SeventySix.esm",
         quest="SQ_RadioClassical",
         game="fo76",

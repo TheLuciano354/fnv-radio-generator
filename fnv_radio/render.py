@@ -51,25 +51,28 @@ def song_title(text, path):
 
 
 def build_timeline(station_data, library, library_dir, seed, minutes, wild_wasteland=False,
-                   fix_bugs=True, avoid_repeated_lines=True, gap=0.35, confident_travis=False):
+                   fix_bugs=True, avoid_repeated_lines=True, gap=0.35, confident_travis=False,
+                   no_repeat=False, host=True):
     """Return the list of pieces (songs and voice lines) that fill `minutes` of radio.
 
     The broadcast ends at the end of a conversation or after the first song that
     reaches the target (some stations, like Black Mountain, chain for half an hour).
+    With no_repeat every song plays once, in random order, before any plays again.
+    Without host only the music is left; what plays and in which order stays the same.
     """
     perks = {"WildWasteland"} if wild_wasteland else set()
     state = {**station_data.get("profile", {}), **(station_data.get("travis", {}) if confident_travis else {})}
     profile = GameProfile(state, perks)
     station = station_for(station_data, profile, seed=seed, fix_bugs=fix_bugs,
-                          avoid_repeated_lines=avoid_repeated_lines)
+                          avoid_repeated_lines=avoid_repeated_lines, no_repeat=no_repeat)
     durations = library["durations"]
     topic_of = {l["formid"]: t for t, lines in station_data["topics"].items() for l in lines}
     target = minutes * 60
 
     items, total, block = [], 0.0, 0
     while total < target:
-        block += 1
-        empty = True
+        block += host
+        empty, started = True, host  # without the host, blocks with no music don't count
         for line in station.conversation():
             empty = False
             if "song" in line:
@@ -77,12 +80,17 @@ def build_timeline(station_data, library, library_dir, seed, minutes, wild_waste
                 kind, text = "song", line.get("title") or song_title(line["text"], files[0])
             elif not line["text"].strip():
                 continue  # silent line that only links topics
+            elif not host:
+                continue
             else:
                 files = line["voice"]
                 kind, text = "voice", clean_text(line["text"])
             for path in files:
                 if path not in durations:
                     continue
+                if not started:
+                    started = True
+                    block += 1
                 items.append({"block": block, "kind": kind, "topic": topic_of[line["formid"]],
                               "text": text, "file": path, "start": total,
                               "duration": durations[path]})

@@ -42,6 +42,8 @@ Emisoras de Fallout 76 (voces en inglés):
 - Salida en **WAV**, **MP3 256 kbps VBR** u **Opus 128 kbps VBR**, con escaleta con tiempos (`.txt`).
 - Conserva los **niveles originales del juego** (en New Vegas las canciones suenan mucho más bajas que el locutor) o lo normaliza todo a −16 LUFS.
 - Opciones: no repetir locuciones dentro de un bloque y, en Radio New Vegas, las frases del perk *Yermo salvaje* y la corrección del bug original de *Big Iron* / *Stars of the Midnight Range*. En Fallout 4 también se corrigen algunos fallos del juego.
+- **No repetir canciones hasta que suenen todas** (desactivada de serie): en vez de las reglas del juego, se barajan todas las canciones de la emisora, suena cada una una vez y se vuelven a barajar. El locutor nunca anuncia una canción y suena otra: si ninguna de las que quedan tiene presentación, suena sin ella.
+- **Locutor** (activado de serie): al quitarlo queda solo la música, sin locutores, noticias, discursos, anuncios ni seriales. Con la misma semilla, las canciones y su orden no cambian.
 
 ## Requisitos
 
@@ -72,7 +74,7 @@ python -m fnv_radio
 
 Para compilar el `.exe` ejecuta `build.bat`: crea un entorno virtual con PyInstaller y deja `FNV Radio Generator.exe` en la carpeta del proyecto. Al subir una etiqueta `v*`, GitHub Actions lo compila y lo adjunta a una release.
 
-`tests/check_rules.py` simula 5000 bloques de cada emisora y comprueba las reglas de los juegos (necesita `library/` extraída).
+`tests/check_rules.py` simula 5000 bloques de cada emisora y comprueba las reglas de los juegos (necesita `library/` extraída). `tests/check_rounds.py` comprueba las opciones de no repetir canciones y de quitar al locutor.
 
 ## Cómo funciona
 
